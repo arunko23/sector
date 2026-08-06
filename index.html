@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sector Hazard Log</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cream:#F5F3ED;
+    --paper:#FFFFFF;
+    --ink:#1C2128;
+    --ink-soft:#5B6068;
+    --navy:#1B3A4B;
+    --navy-dark:#12262F;
+    --amber:#D98324;
+    --line:#DCD9CF;
+    --line-strong:#C3BFAF;
+    --green:#2E7D4F; --green-bg:#E5F3EA;
+    --yellow:#B98900; --yellow-bg:#FBF1D8;
+    --red:#B23A2E; --red-bg:#FBE7E4;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{ background:var(--cream); color:var(--ink); font-family:'Inter',sans-serif; min-height:100vh; }
+  header{ padding:2rem 2rem 1.25rem; max-width:1100px; margin:0 auto; }
+  .eyebrow{ font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--navy); font-weight:700; margin:0 0 .4rem; }
+  h1{ font-family:'Fraunces',serif; font-weight:600; font-size:clamp(26px,3.6vw,36px); margin:0 0 .35rem; letter-spacing:-.01em; }
+  .sub{ color:var(--ink-soft); font-size:14.5px; max-width:600px; line-height:1.5; margin:0; }
+  main{ max-width:1100px; margin:0 auto; padding:0 2rem 3rem; }
+  .toolbar{ display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-bottom:12px; }
+  .locate-btn{
+    display:inline-flex; align-items:center; gap:8px;
+    background:var(--navy); color:#fff; border:none; border-radius:8px;
+    padding:9px 14px; font-size:13.5px; font-weight:600; cursor:pointer;
+    font-family:'Inter',sans-serif;
+  }
+  .locate-btn:hover{ background:var(--navy-dark); }
+  .locate-btn:disabled{ opacity:.6; cursor:default; }
+  .gps-dot{ width:8px; height:8px; border-radius:50%; background:#4FA8E0; display:inline-block; }
+  .gps-status{ font-size:12.5px; color:var(--ink-soft); }
+  .count{ font-size:13px; color:var(--navy); font-weight:600; }
+  .map-frame{ background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:10px; }
+  #map{ height:540px; width:100%; border-radius:8px; border:1px solid var(--line); }
+  .hint-row{ display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-top:10px; padding:0 4px; flex-wrap:wrap; }
+  .hint{ font-size:13px; color:var(--ink-soft); }
+
+  .leaflet-popup-content-wrapper{ border-radius:8px; font-family:'Inter',sans-serif; }
+  .leaflet-popup-content{ margin:12px 14px; width:240px !important; }
+  .pop-title{ font-family:'Fraunces',serif; font-weight:600; font-size:16px; margin:0 0 2px; color:var(--ink); }
+  .pop-pic{ font-size:12px; color:var(--ink-soft); margin:0 0 8px; }
+  .risk-row{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  .risk-chip{ font-size:10.5px; font-weight:700; letter-spacing:.02em; padding:3px 7px; border-radius:5px; }
+  .risk-low{ background:var(--green-bg); color:var(--green); }
+  .risk-medium{ background:var(--yellow-bg); color:var(--yellow); }
+  .risk-high{ background:var(--red-bg); color:var(--red); }
+  .pop-notes{ font-size:12.5px; color:var(--ink-soft); line-height:1.4; margin:0 0 8px; white-space:pre-wrap; }
+  .pop-photo{ width:100%; border-radius:6px; margin-bottom:8px; display:block; border:1px solid var(--line); }
+  .pop-coords{ font-size:10.5px; color:#8B8878; margin-bottom:8px; font-family:monospace; }
+  .pop-btn{ font-family:'Inter',sans-serif; font-size:12px; font-weight:600; border:none; border-radius:6px; padding:6px 10px; cursor:pointer; }
+  .pop-btn-add{ background:var(--amber); color:#fff; }
+  .pop-btn-add:hover{ background:#B96C15; }
+  .pop-btn-del{ background:transparent; color:#A32D2D; border:1px solid #E8C8C8; }
+  .pop-btn-del:hover{ background:#FCEBEB; }
+
+  .overlay{ position:fixed; inset:0; background:rgba(28,33,40,0.45); display:none; align-items:center; justify-content:center; z-index:1000; padding:1rem; overflow-y:auto; }
+  .overlay.open{ display:flex; }
+  .modal{ background:var(--paper); border-radius:14px; width:100%; max-width:460px; padding:1.75rem; border:1px solid var(--line); max-height:90vh; overflow-y:auto; }
+  .modal h2{ font-family:'Fraunces',serif; font-weight:600; font-size:21px; margin:0 0 2px; }
+  .modal .coords-line{ font-family:monospace; font-size:12px; color:var(--ink-soft); margin:0 0 1.1rem; }
+  label{ display:block; font-size:12px; font-weight:700; color:var(--ink-soft); margin:0 0 5px; letter-spacing:.02em; text-transform:uppercase; }
+  .field{ margin-bottom:1rem; }
+  .field-row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  input[type=text], select, textarea{
+    width:100%; font-family:'Inter',sans-serif; font-size:14px; padding:9px 11px;
+    border:1px solid var(--line-strong); border-radius:8px; background:#fff; color:var(--ink);
+  }
+  input[type=text]:focus, select:focus, textarea:focus{ outline:none; border-color:var(--navy); box-shadow:0 0 0 3px rgba(27,58,75,0.12); }
+  textarea{ resize:vertical; min-height:64px; font-family:'Inter',sans-serif; }
+  .file-drop{ border:1.5px dashed var(--line-strong); border-radius:8px; padding:12px; text-align:center; font-size:13px; color:var(--ink-soft); cursor:pointer; position:relative; }
+  .file-drop input{ position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .photo-preview{ width:100%; max-height:160px; object-fit:cover; border-radius:8px; margin-top:8px; display:none; border:1px solid var(--line); }
+  .modal-actions{ display:flex; justify-content:flex-end; gap:10px; margin-top:1.3rem; }
+  button.btn{ font-family:'Inter',sans-serif; font-size:14px; font-weight:600; padding:9px 16px; border-radius:8px; cursor:pointer; border:1px solid var(--line-strong); background:#fff; color:var(--ink); }
+  button.btn:hover{ background:#F4F1E8; }
+  button.btn-primary{ background:var(--navy); border-color:var(--navy); color:#fff; }
+  button.btn-primary:hover{ background:var(--navy-dark); }
+  .empty-note{ font-size:12px; color:#8B8878; text-align:center; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Sector hazard log</p>
+  <h1>Log risks along your flight sector</h1>
+  <p class="sub">Locate yourself or click the map to mark a point, then log obstacle, burnout, and animal risk with remarks — saved right there for the next flight.</p>
+</header>
+
+<main>
+  <div class="toolbar">
+    <button class="locate-btn" id="locateBtn"><span class="gps-dot"></span>Locate me</button>
+    <span class="gps-status" id="gpsStatus"></span>
+    <span class="count" id="pinCount">0 points logged</span>
+  </div>
+  <div class="map-frame">
+    <div id="map"></div>
+    <div class="hint-row">
+      <span class="hint">Click the map — or use your live position — then choose "Log this point".</span>
+    </div>
+  </div>
+  <p class="empty-note" id="emptyNote" style="display:none;">No points logged yet.</p>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2>Log sector point</h2>
+    <p class="coords-line" id="coordsLine">0.0000, 0.0000</p>
+    <form id="pinForm">
+      <div class="field">
+        <label for="sector">Sector name</label>
+        <input type="text" id="sector" placeholder="e.g. Sector 4 - Ridge approach" required />
+      </div>
+      <div class="field">
+        <label for="pic">PIC name</label>
+        <input type="text" id="pic" placeholder="Pilot in command" required />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="obstacleRisk">Obstacle risk</label>
+          <select id="obstacleRisk"><option>Low</option><option>Medium</option><option>High</option></select>
+        </div>
+        <div class="field">
+          <label for="burnoutRisk">Burnout risk</label>
+          <select id="burnoutRisk"><option>Low</option><option>Medium</option><option>High</option></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="animalRisk">Animal risk</label>
+        <select id="animalRisk"><option>Low</option><option>Medium</option><option>High</option></select>
+      </div>
+      <div class="field">
+        <label for="remarks">Special remarks</label>
+        <textarea id="remarks" placeholder="Anything else worth flagging"></textarea>
+      </div>
+      <div class="field">
+        <label>Photo attachment</label>
+        <div class="file-drop">
+          Tap to attach a photo
+          <input type="file" id="photo" accept="image/*" capture="environment" />
+        </div>
+        <img class="photo-preview" id="photoPreview" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="cancelBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save point</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  const map = L.map('map').setView([27.6710, 85.4298], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  function riskColor(level){
+    if (level === 'High') return '#B23A2E';
+    if (level === 'Medium') return '#B98900';
+    return '#2E7D4F';
+  }
+  function overallColor(pin){
+    const order = { Low:0, Medium:1, High:2 };
+    let max = 'Low';
+    [pin.obstacleRisk, pin.burnoutRisk, pin.animalRisk].forEach(r => {
+      if (order[r] > order[max]) max = r;
+    });
+    return riskColor(max);
+  }
+  function pinIconFor(pin){
+    const c = overallColor(pin);
+    return L.divIcon({
+      className: '',
+      html: `<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;background:${c};transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.35);"></div>`,
+      iconSize: [18,18], iconAnchor: [9,18]
+    });
+  }
+  const tempIcon = L.divIcon({
+    className: '',
+    html: '<div style="width:16px;height:16px;border-radius:50% 50% 50% 0;background:#1B3A4B;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.35);"></div>',
+    iconSize: [16,16], iconAnchor: [8,16]
+  });
+  const gpsIcon = L.divIcon({
+    className: '',
+    html: '<div style="width:16px;height:16px;border-radius:50%;background:#4FA8E0;border:3px solid #fff;box-shadow:0 0 0 4px rgba(79,168,224,0.3);"></div>',
+    iconSize: [16,16], iconAnchor: [8,8]
+  });
+
+  let tempMarker = null;
+  let pendingLatLng = null;
+  let pendingPhoto = null;
+  const savedMarkers = {};
+  let gpsMarker = null;
+  let gpsAccuracyCircle = null;
+  let watchId = null;
+
+  const overlay = document.getElementById('overlay');
+  const pinForm = document.getElementById('pinForm');
+  const coordsLine = document.getElementById('coordsLine');
+  const pinCountEl = document.getElementById('pinCount');
+  const emptyNote = document.getElementById('emptyNote');
+  const gpsStatus = document.getElementById('gpsStatus');
+  const locateBtn = document.getElementById('locateBtn');
+  const photoInput = document.getElementById('photo');
+  const photoPreview = document.getElementById('photoPreview');
+
+  function updateCount(){
+    const n = Object.keys(savedMarkers).length;
+    pinCountEl.textContent = n + (n === 1 ? ' point logged' : ' points logged');
+    emptyNote.style.display = n === 0 ? 'block' : 'none';
+  }
+  function escapeHtml(str){
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  function popupHtml(id, pin){
+    return `
+      <div>
+        <p class="pop-title">${escapeHtml(pin.sector)}</p>
+        <p class="pop-pic">PIC: ${escapeHtml(pin.pic)}</p>
+        <div class="risk-row">
+          <span class="risk-chip risk-${pin.obstacleRisk.toLowerCase()}">Obstacle ${pin.obstacleRisk}</span>
+          <span class="risk-chip risk-${pin.burnoutRisk.toLowerCase()}">Burnout ${pin.burnoutRisk}</span>
+          <span class="risk-chip risk-${pin.animalRisk.toLowerCase()}">Animal ${pin.animalRisk}</span>
+        </div>
+        ${pin.remarks ? `<p class="pop-notes">${escapeHtml(pin.remarks)}</p>` : ''}
+        ${pin.photo ? `<img class="pop-photo" src="${pin.photo}" />` : ''}
+        <p class="pop-coords">${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)}</p>
+        <button class="pop-btn pop-btn-del" onclick="deletePin('${id}')">Remove</button>
+      </div>
+    `;
+  }
+
+  function addSavedMarker(id, pin){
+    const marker = L.marker([pin.lat, pin.lng], { icon: pinIconFor(pin) }).addTo(map);
+    marker.bindPopup(popupHtml(id, pin));
+    savedMarkers[id] = marker;
+  }
+
+  // UPDATED: Standard LocalStorage Deletion
+  window.deletePin = function(id){
+    try { 
+      localStorage.removeItem('pins:' + id); 
+    } catch (e) { 
+      console.error(e); 
+    }
+    if (savedMarkers[id]){ 
+      map.removeLayer(savedMarkers[id]); 
+      delete savedMarkers[id]; 
+    }
+    updateCount();
+  };
+
+  function placeTempMarker(latlng, label){
+    pendingLatLng = latlng;
+    if (tempMarker) map.removeLayer(tempMarker);
+    tempMarker = L.marker(latlng, { icon: tempIcon }).addTo(map);
+    tempMarker.bindPopup(`
+      <div>
+        <p style="margin:0 0 8px;font-size:13px;color:#5B6068;">${label}</p>
+        <button class="pop-btn pop-btn-add" onclick="openPinForm()">Log this point</button>
+      </div>
+    `).openPopup();
+  }
+
+  map.on('click', function(e){
+    placeTempMarker(e.latlng, 'Log a hazard point here?');
+  });
+
+  window.openPinForm = function(){
+    if (!pendingLatLng) return;
+    coordsLine.textContent = pendingLatLng.lat.toFixed(5) + ', ' + pendingLatLng.lng.toFixed(5);
+    document.getElementById('sector').value = '';
+    document.getElementById('pic').value = '';
+    document.getElementById('obstacleRisk').value = 'Low';
+    document.getElementById('burnoutRisk').value = 'Low';
+    document.getElementById('animalRisk').value = 'Low';
+    document.getElementById('remarks').value = '';
+    photoInput.value = '';
+    pendingPhoto = null;
+    photoPreview.style.display = 'none';
+    overlay.classList.add('open');
+  };
+
+  function closeForm(){
+    overlay.classList.remove('open');
+    if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+    pendingLatLng = null;
+  }
+  document.getElementById('cancelBtn').addEventListener('click', closeForm);
+
+  photoInput.addEventListener('change', function(){
+    const file = photoInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      const img = new Image();
+      img.onload = function(){
+        const maxW = 900;
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        pendingPhoto = canvas.toDataURL('image/jpeg', 0.6);
+        photoPreview.src = pendingPhoto;
+        photoPreview.style.display = 'block';
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // UPDATED: Standard LocalStorage Save
+  pinForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!pendingLatLng) return;
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+    const pin = {
+      lat: pendingLatLng.lat,
+      lng: pendingLatLng.lng,
+      sector: document.getElementById('sector').value.trim() || 'Unnamed sector',
+      pic: document.getElementById('pic').value.trim() || 'Unspecified',
+      obstacleRisk: document.getElementById('obstacleRisk').value,
+      burnoutRisk: document.getElementById('burnoutRisk').value,
+      animalRisk: document.getElementById('animalRisk').value,
+      remarks: document.getElementById('remarks').value.trim(),
+      photo: pendingPhoto
+    };
+    
+    try {
+      localStorage.setItem('pins:' + id, JSON.stringify(pin));
+    } catch (err) {
+      console.error('Save failed', err);
+      alert('Could not save this point. Your browser storage might be full (try attaching a smaller photo).');
+      return;
+    }
+    
+    addSavedMarker(id, pin);
+    updateCount();
+    closeForm();
+  });
+
+  // UPDATED: Standard LocalStorage Load
+  function loadPins(){
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('pins:')) {
+          const val = localStorage.getItem(key);
+          if (val) {
+            const pin = JSON.parse(val);
+            const id = key.replace('pins:', '');
+            addSavedMarker(id, pin);
+          }
+        }
+      }
+    } catch (e) { 
+      console.error('Load failed', e); 
+    }
+    updateCount();
+  }
+
+  // Live GPS location
+  function updateGpsMarker(lat, lng, accuracy){
+    const latlng = [lat, lng];
+    if (!gpsMarker){
+      gpsMarker = L.marker(latlng, { icon: gpsIcon, zIndexOffset: 1000 }).addTo(map);
+      gpsMarker.bindPopup(`
+        <div>
+          <p style="margin:0 0 8px;font-size:13px;color:#5B6068;">Your current position</p>
+          <button class="pop-btn pop-btn-add" onclick="logCurrentGpsPoint()">Log this point</button>
+        </div>
+      `);
+      gpsAccuracyCircle = L.circle(latlng, { radius: accuracy, color:'#4FA8E0', weight:1, fillOpacity:0.08 }).addTo(map);
+    } else {
+      gpsMarker.setLatLng(latlng);
+      gpsAccuracyCircle.setLatLng(latlng);
+      gpsAccuracyCircle.setRadius(accuracy);
+    }
+  }
+
+  window.logCurrentGpsPoint = function(){
+    if (!gpsMarker) return;
+    const ll = gpsMarker.getLatLng();
+    map.closePopup();
+    placeTempMarker(ll, 'Log a hazard point at your current position?');
+    openPinForm();
+  };
+
+  locateBtn.addEventListener('click', function(){
+    if (!navigator.geolocation){
+      gpsStatus.textContent = 'GPS not supported on this device.';
+      return;
+    }
+    locateBtn.disabled = true;
+    gpsStatus.textContent = 'Getting your position…';
+
+    navigator.geolocation.getCurrentPosition(function(pos){
+      const { latitude, longitude, accuracy } = pos.coords;
+      updateGpsMarker(latitude, longitude, accuracy);
+      map.setView([latitude, longitude], 15);
+      gpsStatus.textContent = 'Live location active — accuracy ~' + Math.round(accuracy) + 'm';
+      locateBtn.disabled = false;
+
+      if (watchId === null){
+        watchId = navigator.geolocation.watchPosition(function(p){
+          updateGpsMarker(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+          gpsStatus.textContent = 'Live location active — accuracy ~' + Math.round(p.coords.accuracy) + 'm';
+        }, function(err){
+          gpsStatus.textContent = 'Live tracking paused: ' + err.message;
+        }, { enableHighAccuracy: true, maximumAge: 2000 });
+      }
+    }, function(err){
+      locateBtn.disabled = false;
+      gpsStatus.textContent = 'Could not get location: ' + err.message;
+    }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+
+  loadPins();
+</script>
+</body>
+</html>
